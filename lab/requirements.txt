@@ -1,0 +1,4 @@
+microsoft-copilot-sdk>=2.0.8
+fastapi
+uvicorn
+pydantic>=2
