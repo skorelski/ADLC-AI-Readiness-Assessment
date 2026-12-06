@@ -8,6 +8,13 @@ governed access. It also digs into the code itself: dead code, tests and coverag
 layering, and Gherkin as the place where the business capabilities live. Every gap points
 to the workstream task (T1 to T11) and the session that taught it.
 
+## Documentation
+
+- [User guide](docs/USER-GUIDE.md): what the lab does, how it works, the Docker commands, using the page, security and troubleshooting
+- [Presentation](docs/ADLC-readiness-lab.pptx): the idea and the approach in 13 slides, with speaker notes
+
+Author and creator of the idea: Jelle J. Schoorl.
+
 ## Run it
 
 ```bash
