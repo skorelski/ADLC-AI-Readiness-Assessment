@@ -111,6 +111,7 @@ tr.pending td{color:var(--na)}
       <h2>Codebase</h2>
       <div id="recorded" class="recorded"></div>
       <label id="repoWrap" hidden>Repository folder on the machine that runs server.py<input id="repo" placeholder="/Users/you/code/blueweb" spellcheck="false"></label>
+      <p id="repoHint" class="hint" style="margin:-4px 0 10px" hidden></p>
       <div class="row"><span>Split into</span><div class="seg" id="by" role="group" aria-label="Split into"><button data-by="context" class="on">Contexts</button><button data-by="project">Projects</button><button data-by="folder">Folders</button></div></div>
       <details id="customWrap"><summary>Custom parts (optional)</summary><textarea id="custom" rows="4" spellcheck="false" placeholder="aftersales: libs/aftersales, apps/aftersales&#10;profile: libs/aftersales/profile&#10;libs/sales/search"></textarea></details>
       <div class="actions"><button id="scan" class="ghost">Scan only</button></div>
@@ -247,6 +248,9 @@ function base(){return $('url').value.trim().replace(/\/$/,'')}
 function setStatus(kind,text){$('status').className='pill '+kind;$('status').lastChild.textContent=text}
 async function checkHealth(){try{const r=await fetch(base()+'/api/health',{signal:AbortSignal.timeout(4000)});const j=await r.json();state.health=j;
   if(j.repo&&!state.repoFromServer){state.repoFromServer=true;$('repo').value=j.repo;$('repo').classList.remove('need');if(state.mode==='live')loadParts()}
+  if(j.container){const roots=j.roots||[];$('repo').placeholder=roots[0]||'/repo';
+   $('repoHint').textContent=roots.length?'Running in Docker: paths are inside the container. Mounted: '+roots.join(', ')+'.':'Running in Docker and no repository is mounted. Restart with REPO=/path/to/repo docker compose up.';
+   $('repoHint').hidden=false}
   if(j.copilot)setStatus('ok','Backend connected · Copilot'+(j.login?' as '+j.login:'')+' · model '+j.model);
   else setStatus('warn','Backend connected · Copilot not signed in: Scan only')}
  catch{state.health=null;setStatus('off','Backend not reachable')}return state.health}
@@ -289,7 +293,9 @@ async function runSim(kind,sig){
 function setRunning(on){state.running=on;$('run').disabled=on;$('scan').disabled=on;$('stop').hidden=!on;document.querySelectorAll('#by button,.seg button').forEach(b=>b.disabled=on)}
 async function go(kind){if(state.running)return;hideBanner();
  if(state.mode==='live'){
-  if(!$('repo').value.trim()){showBanner('Type the repository folder under Codebase (left), as a path on the machine that runs server.py, for example /Users/you/code/blueweb. Or start the server with it: python server.py ~/code/blueweb');
+  if(!$('repo').value.trim()){showBanner(state.health&&state.health.container
+     ?'No repository mounted. Start the container with the repo folder: REPO=/path/to/repo docker compose up (it is mounted read-only at /repo).'
+     :'Type the repository folder under Codebase (left), as a path on the machine that runs server.py, for example /Users/you/code/blueweb. Or start the server with it: python server.py ~/code/blueweb');
    $('repo').classList.add('need');$('repo').focus();return}
   if(state.health===null||state.health===undefined){await checkHealth();if(!state.health){showBanner('The backend is not reachable at '+base()+'. Start it with: python server.py');return}}
   if(kind==='assess'&&!state.health.copilot){showBanner('Copilot is not signed in on the backend ('+(state.health.copilot_error||'not authenticated')+'). Scan only works without it.');return}

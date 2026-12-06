@@ -1,0 +1,26 @@
+# ADLC readiness lab
+#
+#   REPO=/path/to/repo docker compose up --build       → http://127.0.0.1:8000
+#
+# Optional, in your shell or in a .env file next to this one (never commit it):
+#   COPILOT_GITHUB_TOKEN   fine-grained PAT with Copilot Requests; without it you get Scan only
+#   COPILOT_MODEL          default: auto
+#   PORT                   port on your machine, default 8000
+#   HTTPS_PROXY, NO_PROXY  corporate proxy for the Copilot runtime
+
+services:
+  lab:
+    build: .
+    image: adlc-readiness-lab:1.1
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"          # this machine only, never the network
+    volumes:
+      - "${REPO:?Set REPO to the folder of the repository to assess, for example REPO=$HOME/code/blueweb}:/repo:ro"
+    environment:
+      COPILOT_GITHUB_TOKEN: ${COPILOT_GITHUB_TOKEN:-}   # empty means Scan only
+      COPILOT_MODEL: ${COPILOT_MODEL:-auto}
+      HTTPS_PROXY:                                   # passed through only when set
+      NO_PROXY:
+      ADLC_URL: http://127.0.0.1:${PORT:-8000}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

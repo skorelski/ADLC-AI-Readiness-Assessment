@@ -1,0 +1,12 @@
+# Only scripts/ and lab/ go into the image. Keep secrets and local environments out of the build context.
+.env
+.env.*
+.git
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+sample-reports
+evals
+adlc-reports
+.adlc

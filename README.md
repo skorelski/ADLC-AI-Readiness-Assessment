@@ -81,8 +81,9 @@ the scan, adds a judgement pass and writes `ADLC-READINESS.md`. See `SKILL.md`.
 `lab/` scores every part of a monorepo (bounded context, Nx project or folder) with the same
 rubric, shows the result as a readiness map, and separates repo-wide blockers (fix once) from
 part-specific ones. A Copilot SDK agent with six read-only tools adds the judgement pass live.
-`python3 lab/lab_core.py <repo>` prints the map; `python lab/server.py` serves the page. See
-`lab/README.md`.
+`python3 lab/lab_core.py <repo>` prints the map; `python lab/server.py` serves the page. In
+Docker: `REPO=$HOME/code/blueweb docker compose up --build`, then open http://127.0.0.1:8000.
+See `lab/README.md`.
 
 ## In the pipeline
 

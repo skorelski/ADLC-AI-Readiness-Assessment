@@ -51,6 +51,15 @@ MODE = os.environ.get("COPILOT_MODE", "coding-agent")       # v2 requires a mode
 RUN_TIMEOUT = float(os.environ.get("RUN_TIMEOUT", "900"))    # a readiness map can take 30+ tool calls
 ALLOWED_ROOTS = [Path(p).expanduser().resolve() for p in os.environ.get("ADLC_ROOTS", "").split(os.pathsep) if p]
 DEFAULT_REPO = os.environ.get("ADLC_REPO", "")                # or: python server.py <repo folder>
+HOST = os.environ.get("HOST", "127.0.0.1")                     # the Docker image sets 0.0.0.0; publish it on 127.0.0.1 only
+HOSTS = ["127.0.0.1", "localhost"] + [h.strip() for h in os.environ.get("ADLC_HOSTS", "").split(",") if h.strip()]
+IN_CONTAINER = os.environ.get("ADLC_CONTAINER") == "1"
+# The variables the Copilot runtime reads itself, in its own order of precedence
+TOKEN_VAR, TOKEN = next(((k, os.environ[k]) for k in ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
+                         if os.environ.get(k, "").strip()), (None, None))
+TOKEN_PROBLEM = (f"{TOKEN_VAR} holds a classic token (ghp_), which Copilot ignores. Use a fine-grained personal "
+                 "access token owned by your personal account with the Copilot Requests permission."
+                 if TOKEN and TOKEN.strip().startswith("ghp_") else None)
 ORIGINS = os.environ.get("ADLC_ORIGINS", f"http://127.0.0.1:{PORT},http://localhost:{PORT}").split(",")
 TOOL_NAMES = ["list_parts", "scan_part", "get_check", "deep_dive", "read_file", "search_code"]
 
@@ -309,7 +318,8 @@ def sse(event: dict) -> str:
 async def lifespan(app: FastAPI):
     app.state.client, app.state.copilot_error = None, None
     try:
-        client = CopilotClient(mode=MODE)
+        github = {"token": TOKEN.strip()} if TOKEN and not TOKEN_PROBLEM else None
+        client = CopilotClient(mode=MODE, github=github)
         await client.start()
         app.state.client = client
     except Exception as exc:  # the scan-only endpoints still work without Copilot
@@ -322,7 +332,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in ORIGINS if o.strip()],
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
@@ -347,8 +357,15 @@ async def health():
                 error = auth.status_message or "Copilot CLI is not signed in"
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-    repo = str(Path(DEFAULT_REPO).expanduser().resolve()) if DEFAULT_REPO else None
-    return {"ok": True, "model": MODEL, "sdk": sdk, "rubric": L.S.RUBRIC_VERSION, "repo": repo,
+    if not signed_in:
+        if TOKEN_PROBLEM:
+            error = TOKEN_PROBLEM
+        elif IN_CONTAINER and not TOKEN:
+            error = "no token: set COPILOT_GITHUB_TOKEN when you start the container"
+    repo_path = Path(DEFAULT_REPO).expanduser().resolve() if DEFAULT_REPO else None
+    return {"ok": True, "model": MODEL, "sdk": sdk, "rubric": L.S.RUBRIC_VERSION,
+            "repo": str(repo_path) if repo_path and repo_path.is_dir() else None,
+            "roots": [str(r) for r in ALLOWED_ROOTS if r.is_dir()], "container": IN_CONTAINER,
             "copilot": signed_in, "login": login, "copilot_error": error}
 
 
@@ -456,6 +473,11 @@ if __name__ == "__main__":
         DEFAULT_REPO = sys.argv[1]
         if not Path(DEFAULT_REPO).expanduser().is_dir():
             sys.exit(f"not a folder: {DEFAULT_REPO}")
-    print(f"ADLC readiness lab: http://127.0.0.1:{PORT}"
-          + (f"  ·  repository {Path(DEFAULT_REPO).expanduser().resolve()}" if DEFAULT_REPO else "  ·  type the repository folder in the page"))
-    uvicorn.run(app, host="127.0.0.1", port=PORT)
+    if IN_CONTAINER and DEFAULT_REPO and not Path(DEFAULT_REPO).is_dir():
+        print(f"No repository mounted at {DEFAULT_REPO}: mount one with -v <folder>:{DEFAULT_REPO}:ro, or type a path in the page")
+    if TOKEN_PROBLEM:
+        print("Warning: " + TOKEN_PROBLEM)
+    print(f"ADLC readiness lab: {os.environ.get('ADLC_URL') or f'http://127.0.0.1:{PORT}'}"
+          + (f"  ·  repository {Path(DEFAULT_REPO).expanduser().resolve()}" if DEFAULT_REPO and Path(DEFAULT_REPO).expanduser().is_dir()
+             else "  ·  type the repository folder in the page"))
+    uvicorn.run(app, host=HOST, port=PORT)

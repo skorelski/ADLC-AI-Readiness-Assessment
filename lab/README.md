@@ -13,7 +13,64 @@ lab (`skorelski/copilot-sdk/Example`): one HTML page, a small Python backend, an
   written in advance from them.
 - **Live** calls `server.py`, which scans your repository and drives the Copilot SDK.
 
-## Run it
+## Run it with Docker
+
+One image holds Python, the scanner, the lab and the Copilot runtime. Colleagues need Docker
+Desktop and a clone of the repo they want to assess; nothing else. From `adlc-readiness/`:
+
+```bash
+REPO=$HOME/code/blueweb docker compose up --build
+```
+
+Open http://127.0.0.1:8000. The repo is mounted read-only at `/repo` and already filled in;
+**Scan only** works straight away. The first build takes a few minutes (it downloads the
+Copilot runtime, about 230 MB); later starts take seconds.
+
+**Assessments need a token.** Create a fine-grained personal access token: resource owner your
+personal account (not an organization), account permission **Copilot Requests**. Then:
+
+```bash
+export COPILOT_GITHUB_TOKEN=github_pat_...      # or put this line in adlc-readiness/.env
+REPO=$HOME/code/blueweb docker compose up
+```
+
+Classic tokens (`ghp_…`) are ignored by Copilot; the page says so. Your GitHub organization's
+Copilot policy must allow the Copilot CLI. `.env` is excluded from the image and from git.
+
+**Several repos at once:** mount a parent folder at `/repos` and type `/repos/<name>` in the page.
+
+```bash
+docker compose build
+docker run --rm -p 127.0.0.1:8000:8000 -v "$HOME/code:/repos:ro" -e COPILOT_GITHUB_TOKEN adlc-readiness-lab:1.1
+```
+
+**Behind the AF/KLM proxy, or with Nexus:** pass what you need at build time. At run time the
+container only talks to GitHub Copilot, and compose passes `HTTPS_PROXY` and `NO_PROXY` through
+from your shell when they are set.
+
+```bash
+docker compose build \
+  --build-arg HTTPS_PROXY=http://proxy.example:8080 \
+  --build-arg PIP_INDEX_URL=https://nexus.example/repository/pypi/simple \
+  --build-arg COPILOT_CLI_DOWNLOAD_BASE_URL=https://nexus.example/repository/github-releases \
+  --build-arg BASE_IMAGE=nexus.example/golden/python:3.12
+```
+
+`BASE_IMAGE` takes any Debian-based Python 3.11+ image, such as a golden image. The runtime
+download URL must mirror `https://github.com/github/copilot-cli/releases/download`.
+
+**Share an image instead of the folder:** the Copilot runtime is platform-specific, so build
+for Apple silicon and Intel together and push to your registry:
+
+```bash
+docker buildx build --platform linux/arm64,linux/amd64 -t <registry>/adlc-readiness-lab:1.1 --push .
+```
+
+**What the container may do:** read the mounted repo (read-only), run as a non-root user
+without Linux capabilities, and listen on 127.0.0.1 of your machine only. The token is read when
+the container starts and is never written into the image.
+
+## Run it without Docker
 
 ```prerequisite
 python3 -m venv .venv
@@ -109,8 +166,11 @@ judgement needs evidence, dead code is a candidate until searched for, and no se
 | `COPILOT_MODE` | `coding-agent` | SDK v2 client mode (`coding-agent` or `empty`) |
 | `RUN_TIMEOUT` | `900` | Seconds per assessment; a map of 30 parts makes 30+ tool calls |
 | `PORT` | `8000` | |
-| `ADLC_REPO` | none | Repository to fill in, same as `python server.py <folder>` |
-| `ADLC_ROOTS` | none | Allowed repository roots |
+| `ADLC_REPO` | none (`/repo` in Docker) | Repository to fill in, same as `python server.py <folder>` |
+| `COPILOT_GITHUB_TOKEN` | none | Token for assessments; `GH_TOKEN` and `GITHUB_TOKEN` also work, in that order |
+| `HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Address to bind. In Docker, publish the port on 127.0.0.1 only |
+| `ADLC_HOSTS` | none | Extra host names to accept, comma-separated |
+| `ADLC_ROOTS` | none (`/repo:/repos` in Docker) | Allowed repository roots |
 | `ADLC_ORIGINS` | the server's own origin | Extra page origins for CORS, comma-separated |
 
 ## Notes
